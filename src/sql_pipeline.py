@@ -3,7 +3,7 @@ import sqlite3
 from pathlib import Path
 import logging
 import time
-from sqlalchemy import create_engine, text, event
+from sqlalchemy import create_engine, text, event, select, inspect
 
 # E-commerce ETL pipeline
 # Data quality validation and reporting
@@ -249,16 +249,29 @@ logging.info(
 
 
 # Function for Record validation
-def validate_record_count(table_name, expected_count, actual_count):
+# Function for Record validation
+def validate_record_count(connection, table_name, expected_count):
+
+    inspector = inspect(connection)
+    allowed_tables = inspector.get_table_names()
+
+    if table_name not in allowed_tables:
+        raise ValueError(f"Table {table_name} does not exist.")
+    
+    actual_count = connection.execute(text(f"SELECT COUNT(*) FROM {table_name}")).scalar_one()
+    result = {
+        "Table": table_name,
+        "Expected": expected_count, 
+        "Actual": actual_count,
+        "Status": "PASSED"}
     if expected_count != actual_count:
-        logging.error(
-            f"{table_name} count validation failed: "
-            f"Expected: {expected_count}, Actual: {actual_count}"
-        )
+        result["Status"] = "FAILED"
+        logging.error(result)
         raise ValueError(f"{table_name} data integrity check failed.")
 
-    logging.info(f"{table_name} count validation passed: "
-                 f"Expected: {expected_count}, Actual: {actual_count}")
+    logging.info(result)
+
+    return result
 
 # Load data and Build Star Schema
 try:
@@ -396,6 +409,16 @@ try:
             ON o.product = p.product
         """))
 
+        # Validity check for data integrity
+        validate_record_count(connection, "orders", valid_order_count)
+        validate_record_count(connection,"rejected_orders", invalid_order_count)
+        validate_record_count(connection,"customers", valid_customer_count)
+        validate_record_count(connection,"rejected_customers", invalid_customer_count)
+        validate_record_count(connection,"products", valid_product_count)
+        validate_record_count(connection,"rejected_products", invalid_product_count)
+        validate_record_count(connection,"dim_customers", valid_customer_count)
+        validate_record_count(connection,"dim_products", valid_product_count)
+        validate_record_count(connection,"fact_orders", valid_order_count)
 except Exception:
     logging.exception("Database loading failed")
     raise
@@ -407,52 +430,44 @@ logging.info("Data successfully loaded and star schema created in warehouse.db")
 connection = sqlite3.connect(database_file)
 
 #Verify database Loading
-clean_orders = connection.execute(
-    "SELECT COUNT(*) FROM orders"
-).fetchone()[0]
+# clean_orders = connection.execute(
+#     "SELECT COUNT(*) FROM orders"
+# ).fetchone()[0]
 
-rejected_orders = connection.execute(
-    "SELECT COUNT(*) FROM rejected_orders"
-).fetchone()[0]
+# rejected_orders = connection.execute(
+#     "SELECT COUNT(*) FROM rejected_orders"
+# ).fetchone()[0]
 
-clean_customers = connection.execute(
-    "SELECT COUNT(*) FROM customers"
-).fetchone()[0]
+# clean_customers = connection.execute(
+#     "SELECT COUNT(*) FROM customers"
+# ).fetchone()[0]
 
-rejected_customers = connection.execute(
-    "SELECT COUNT(*) FROM rejected_customers"
-).fetchone()[0]
+# rejected_customers = connection.execute(
+#     "SELECT COUNT(*) FROM rejected_customers"
+# ).fetchone()[0]
 
-clean_products = connection.execute(
-    "SELECT COUNT(*) FROM products"
-).fetchone()[0]
+# clean_products = connection.execute(
+#     "SELECT COUNT(*) FROM products"
+# ).fetchone()[0]
 
-rejected_products = connection.execute(
-    "SELECT COUNT(*) FROM rejected_products"
-).fetchone()[0]
+# rejected_products = connection.execute(
+#     "SELECT COUNT(*) FROM rejected_products"
+# ).fetchone()[0]
 
-dim_customers_count = connection.execute(
-    "SELECT COUNT(*) FROM dim_customers"
-).fetchone()[0]
+# dim_customers_count = connection.execute(
+#     "SELECT COUNT(*) FROM dim_customers"
+# ).fetchone()[0]
 
-dim_products_count = connection.execute(
-    "SELECT COUNT(*) FROM dim_products"
-).fetchone()[0]
+# dim_products_count = connection.execute(
+#     "SELECT COUNT(*) FROM dim_products"
+# ).fetchone()[0]
 
-fact_orders_count = connection.execute(
-    "SELECT COUNT(*) FROM fact_orders"
-).fetchone()[0]
+# fact_orders_count = connection.execute(
+#     "SELECT COUNT(*) FROM fact_orders"
+# ).fetchone()[0]
 
-# Validity check for data integrity
-validate_record_count("orders", valid_order_count, clean_orders)
-validate_record_count("rejected_orders", invalid_order_count, rejected_orders)
-validate_record_count("customers", valid_customer_count, clean_customers)
-validate_record_count("rejected_customers", invalid_customer_count, rejected_customers)
-validate_record_count("products", valid_product_count, clean_products)
-validate_record_count("rejected_products", invalid_product_count, rejected_products)
-validate_record_count("dim_customers", valid_customer_count, dim_customers_count)
-validate_record_count("dim_products", valid_product_count, dim_products_count)
-validate_record_count("fact_orders", valid_order_count, fact_orders_count)
+
+
 
 # Referential integrity validation for loaded star schema
 query = """SELECT
