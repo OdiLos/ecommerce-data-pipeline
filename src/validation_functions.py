@@ -47,4 +47,18 @@ def validate_record_count(connection, table_name, expected_count):
         raise ValueError(f"{table_name} data integrity check failed.")
 
     logging.info(result)
-return result
+
+    return result
+
+
+# Function for Record validation
+def validate_record_count(table_name, expected_count, actual_count):
+    if expected_count != actual_count:
+        logging.error(
+            f"{table_name} count validation failed: "
+            f"Expected: {expected_count}, Actual: {actual_count}"
+        )
+        raise ValueError(f"{table_name} data integrity check failed.")
+
+    logging.info(f"{table_name} count validation passed: "
+                 f"Expected: {expected_count}, Actual: {actual_count}")
