@@ -4,7 +4,7 @@ from pathlib import Path
 import logging
 import time
 from sqlalchemy import create_engine, text, event, select, inspect
-from validation_functions import validate_record_count
+from validation_functions import validate_record_count, validate_data_set, validate_orders, remove_exact_duplicates
 
 # E-commerce ETL pipeline
 # Data quality validation and reporting
@@ -149,33 +149,29 @@ logging.debug(f"Missing values: {orders_df.isnull().sum()}")
 logging.debug(f"Duplicate order records: {orders_df.duplicated().sum()}")
 logging.debug(f"Invalid quantities: {(orders_df['quantity']<=0).sum()}")
 
+
+required_order_fields = [
+        "order_id", "customer_id", "product",
+        "price", "quantity", "payment_status"
+    ]
+
 # Revome exact duplicate records from orders
 original_count = len(orders_df)
 
-orders_df = orders_df.drop_duplicates()
+t_orders, duplicate_orders = remove_exact_duplicates(orders_df)
 
-total_orders = len(orders_df)
+total_orders = len(t_orders)
 
-duplicates_removed = original_count - total_orders
+logging.info(f"Exact duplicates removed: {len(duplicate_orders)}")
+logging.info(f"Duplicate records:\n{duplicate_orders}")
+logging.info(f"Remaining records: {len(t_orders)}")
 
-
-logging.info(f"Duplicates removed: {duplicates_removed}")
-logging.info(f"Remaining records: {total_orders}")
-
-# Identify invalid records
-missing_price = orders_df["price"].isna()
-invalid_quantity = orders_df["quantity"] <= 0
-missing_quantity = orders_df["quantity"].isna()
-
-# Combine the conditions
-invalid_mask = missing_price | invalid_quantity | missing_quantity
-
-# Seperate valid from invalid orders
-invalid_orders = orders_df[invalid_mask].copy()
-valid_orders = orders_df[~invalid_mask].copy()
+valid_orders, invalid_orders = validate_orders(t_orders, required_order_fields, 'order_id')
 
 valid_order_count = len(valid_orders)
 invalid_order_count = len(invalid_orders)
+
+logging.info(invalid_orders)
 
 logging.warning(
     f"Invalid Orders: {invalid_order_count}"
@@ -205,41 +201,25 @@ logging.info(f"Data quality threshold passed: "
              f"(maximum allowed: {MAX_INVALID_PERCENTAGE:.2f}%)")
 
 # Inspect Customer data quality
-required_fields = ["customer_id", "name", "city"]
+required_customer_fields = ["customer_id", "name", "city"]
 
 logging.debug(f"Duplicate customer IDs: {customers_df['customer_id'].duplicated().sum()}")
 
-missing_values = customers_df[required_fields].isnull().any(axis=1)
-duplicate_id = customers_df["customer_id"].duplicated(keep=False)
-
-# Combine the conditions
-invalid_mask = missing_values | duplicate_id
-
-# Seperate valid from invalid customers
-invalid_customers = customers_df[invalid_mask].copy()
-valid_customers = customers_df[~invalid_mask].copy()
+valid_customers, invalid_customers = validate_data_set(customers_df, required_customer_fields, "customer_id")
 
 valid_customer_count = len(valid_customers)
 invalid_customer_count = len(invalid_customers)
-
+logging.info(invalid_customers)
 logging.info(
     f"Customers validated: {valid_customer_count} valid, {invalid_customer_count} rejected"
 )
 
 # Inspect Product data quality
-required_fields = ['product_id', 'product', 'category']
+required__product_fields = ['product_id', 'product', 'category']
 
 logging.debug(f"Duplicate product IDs: {products_df['product_id'].duplicated().sum()}")
 
-missing_values = products_df[required_fields].isnull().any(axis=1)
-duplicate_id = products_df["product_id"].duplicated(keep=False)
-
-# Combine the conditions
-invalid_mask = missing_values | duplicate_id
-
-# Seperate valid from invalid products
-invalid_products = products_df[invalid_mask].copy()
-valid_products = products_df[~invalid_mask].copy()
+valid_products, invalid_products = validate_data_set(products_df, required__product_fields, "product_id")
 
 valid_product_count = len(valid_products)
 invalid_product_count = len(invalid_products)
