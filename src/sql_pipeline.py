@@ -4,7 +4,13 @@ from pathlib import Path
 import logging
 import time
 from sqlalchemy import create_engine, text, event, select, inspect
-from validation_functions import validate_record_count, validate_data_set, validate_orders, remove_exact_duplicates
+from extraction_functions import extract_data
+from validation_functions import (
+    validate_record_count, 
+    validate_data_set, 
+    validate_orders, 
+    remove_exact_duplicates
+)
 
 # E-commerce ETL pipeline
 # Data quality validation and reporting
@@ -42,118 +48,29 @@ customers_file = project_root / "data" / "raw" / "customers.csv"
 products_file = project_root / "data" / "raw" / "products.csv"
 
 # Locate raw data files for orders
-try:
-    # Extract orders data
-    orders_df = pd.read_csv(orders_file)
-    
-    # Ordes schema validation
-    required_columns = [
+required_order_fields = [
         "order_id", "customer_id", "product",
         "price", "quantity", "payment_status"
     ]
 
-    missing_columns = [
-        column for column in required_columns
-        if column not in orders_df.columns
-    ]
-
-    if missing_columns:
-        logging.error(
-            f"Missing required columns: {missing_columns}"
-        )
-        raise ValueError(
-            f"Missing required columns: {missing_columns}"
-        )
-
-    logging.info("Orders extracted and validated successfully.")
-except FileNotFoundError:
-    logging.error("Orders CSV file could not be found!")
-    raise
-except pd.errors.ParserError:
-    logging.error("Orders CSV file could not be parsed.")
-    raise
-except Exception:
-    logging.exception("Unexpected error while extracting orders data.")
-    raise
+orders_df = extract_data(orders_file, required_order_fields)
 
 # Locate raw data files for customers
-try:
-    # Extract customers data
-    customers_df = pd.read_csv(customers_file)
+required_customer_fields = ["customer_id", "name", "city", "email"]
 
-    # Customers schema validation
-    required_columns = [
-        'customer_id', 'name', 'city', 'email'
-    ]
-
-    missing_columns = [
-        column for column in required_columns
-        if column not in customers_df.columns
-    ]
-
-    if missing_columns:
-        logging.error(
-            f"Missing required columns: {missing_columns}"
-        )
-        raise ValueError(
-            f"Missing required columns: {missing_columns}"
-        )
-
-    logging.info("Customers extracted and validated successfully.")
-except FileNotFoundError:
-    logging.error("Customers CSV file could not be found!")
-    raise
-except pd.errors.ParserError:
-    logging.error("Customers CSV file could not be parsed.")
-    raise
-except Exception:
-    logging.exception("Unexpected error while extracting customers data.")
-    raise
+customers_df = extract_data(customers_file, required_customer_fields)
 
 # Locate raw data files for products
-try:
-    # Extract products data
-    products_df = pd.read_csv(products_file)
+required_product_fields = ['product_id', 'product', 'category']
 
-    # Products schema validation
-    required_columns = [
-        'product_id', 'product', 'category'
-    ]
+products_df = extract_data(products_file, required_product_fields)
 
-    missing_columns = [
-        column for column in required_columns
-        if column not in products_df.columns
-    ]
-
-    if missing_columns:
-        logging.error(
-            f"Missing required columns: {missing_columns}"
-        )
-        raise ValueError(
-            f"Missing required columns: {missing_columns}"
-        )
-
-    logging.info("Products extracted and validated successfully.")
-except FileNotFoundError:
-    logging.error("Products CSV file could not be found!")
-    raise
-except pd.errors.ParserError:
-    logging.error("Products CSV file could not be parsed.")
-    raise
-except Exception:
-    logging.exception("Unexpected error while extracting products data.")
-    raise
 
 # Inspect Orders data quality
 logging.debug(f"Missing values: {orders_df.isnull().sum()}")
 logging.debug(f"Duplicate order records: {orders_df.duplicated().sum()}")
 logging.debug(f"Invalid quantities: {(orders_df['quantity']<=0).sum()}")
 
-
-required_order_fields = [
-        "order_id", "customer_id", "product",
-        "price", "quantity", "payment_status"
-    ]
 
 # Revome exact duplicate records from orders
 original_count = len(orders_df)
@@ -201,7 +118,7 @@ logging.info(f"Data quality threshold passed: "
              f"(maximum allowed: {MAX_INVALID_PERCENTAGE:.2f}%)")
 
 # Inspect Customer data quality
-required_customer_fields = ["customer_id", "name", "city"]
+# required_customer_fields = ["customer_id", "name", "city"]
 
 logging.debug(f"Duplicate customer IDs: {customers_df['customer_id'].duplicated().sum()}")
 
@@ -215,11 +132,10 @@ logging.info(
 )
 
 # Inspect Product data quality
-required__product_fields = ['product_id', 'product', 'category']
 
 logging.debug(f"Duplicate product IDs: {products_df['product_id'].duplicated().sum()}")
 
-valid_products, invalid_products = validate_data_set(products_df, required__product_fields, "product_id")
+valid_products, invalid_products = validate_data_set(products_df, required_product_fields, "product_id")
 
 valid_product_count = len(valid_products)
 invalid_product_count = len(invalid_products)
