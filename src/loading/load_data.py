@@ -116,3 +116,6 @@ def load_data(connect, valid_orders, invalid_orders,
 
     except Exception as e:
         raise RuntimeError(f"Database loading failed: {e}") from e
+
+    logging.info("Data successfully loaded and star schema created in warehouse.db")
+

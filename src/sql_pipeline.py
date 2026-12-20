@@ -1,10 +1,10 @@
-import sqlite3
 from pathlib import Path
 import logging
 import time
 from sqlalchemy import create_engine, event
 from extraction.extraction_functions import extract_data
 from loading.load_data import load_data
+from transformation.transform_data import validate_star_schema_references
 from validation.validation_functions import (
     validate_data_set, 
     validate_orders, 
@@ -46,22 +46,19 @@ orders_file = project_root / "data" / "raw" / "orders.csv"
 customers_file = project_root / "data" / "raw" / "customers.csv"
 products_file = project_root / "data" / "raw" / "products.csv"
 
-# Locate raw data files for orders
+# Extract and validate orders dataset
 required_order_fields = [
         "order_id", "customer_id", "product",
         "price", "quantity", "payment_status"
     ]
-
 orders_df = extract_data(orders_file, required_order_fields)
 
-# Locate raw data files for customers
+# Extract and validate customers dataset
 required_customer_fields = ["customer_id", "name", "city", "email"]
-
 customers_df = extract_data(customers_file, required_customer_fields)
 
-# Locate raw data files for products
+# Extract and validate products dataset
 required_product_fields = ['product_id', 'product', 'category']
-
 products_df = extract_data(products_file, required_product_fields)
 
 
@@ -71,30 +68,30 @@ logging.debug(f"Duplicate order records: {orders_df.duplicated().sum()}")
 logging.debug(f"Invalid quantities: {(orders_df['quantity']<=0).sum()}")
 
 
-# Revome exact duplicate records from orders
+# Remove exact duplicate records from orders
 original_count = len(orders_df)
 
 t_orders, duplicate_orders = remove_exact_duplicates(orders_df)
 
 total_orders = len(t_orders)
+# Check that orders are available for processing
+if total_orders == 0:
+    logging.error("No orders available for processing.")
+    raise ValueError("Orders dataset is empty after deduplication.")
 
-logging.info(f"Exact duplicates removed: {len(duplicate_orders)}")
-logging.info(f"Duplicate records:\n{duplicate_orders}")
-logging.info(f"Remaining records: {len(t_orders)}")
 
 valid_orders, invalid_orders = validate_orders(t_orders, required_order_fields, 'order_id')
 
 valid_order_count = len(valid_orders)
 invalid_order_count = len(invalid_orders)
 
-logging.info(invalid_orders)
+logging.info(f"Valid Orders: {valid_order_count}")
+logging.info(f"Rejected orders: {invalid_order_count}")
 
-logging.warning(
-    f"Invalid Orders: {invalid_order_count}"
-)
-logging.info(
-    f"Valid Orders: {valid_order_count}"
-)
+if invalid_order_count > 0:
+    logging.warning(f"{invalid_order_count} orders were rejected.")
+
+
 
 valid_percentage = (valid_order_count / total_orders) * 100
 invalid_percentage = (invalid_order_count / total_orders) * 100
@@ -116,8 +113,6 @@ logging.info(f"Data quality threshold passed: "
              f"{invalid_percentage:.2f}% invalid "
              f"(maximum allowed: {MAX_INVALID_PERCENTAGE:.2f}%)")
 
-# Inspect Customer data quality
-# required_customer_fields = ["customer_id", "name", "city"]
 
 logging.debug(f"Duplicate customer IDs: {customers_df['customer_id'].duplicated().sum()}")
 
@@ -155,78 +150,14 @@ with engine.begin() as connection:
         invalid_products
     )
 
-logging.info("Data successfully loaded and star schema created in warehouse.db")
+    # Verify the loaded data
+    validate_star_schema_references(connection)
 
-
-# Open a SQLite connection to verify the loaded data
-connection = sqlite3.connect(database_file)
-
-#Verify database Loading
-# clean_orders = connection.execute(
-#     "SELECT COUNT(*) FROM orders"
-# ).fetchone()[0]
-
-# rejected_orders = connection.execute(
-#     "SELECT COUNT(*) FROM rejected_orders"
-# ).fetchone()[0]
-
-# clean_customers = connection.execute(
-#     "SELECT COUNT(*) FROM customers"
-# ).fetchone()[0]
-
-# rejected_customers = connection.execute(
-#     "SELECT COUNT(*) FROM rejected_customers"
-# ).fetchone()[0]
-
-# clean_products = connection.execute(
-#     "SELECT COUNT(*) FROM products"
-# ).fetchone()[0]
-
-# rejected_products = connection.execute(
-#     "SELECT COUNT(*) FROM rejected_products"
-# ).fetchone()[0]
-
-# dim_customers_count = connection.execute(
-#     "SELECT COUNT(*) FROM dim_customers"
-# ).fetchone()[0]
-
-# dim_products_count = connection.execute(
-#     "SELECT COUNT(*) FROM dim_products"
-# ).fetchone()[0]
-
-# fact_orders_count = connection.execute(
-#     "SELECT COUNT(*) FROM fact_orders"
-# ).fetchone()[0]
-
-
-
-
-# Referential integrity validation for loaded star schema
-query = """SELECT
-                    fo.order_id,
-                    fo.customer_id,
-                    fo.product_id
-            FROM fact_orders AS fo
-            LEFT JOIN dim_customers As dc
-                ON fo.customer_id = dc.customer_id
-            LEFT JOIN dim_products AS dp
-                ON fo.product_id = dp.product_id
-            WHERE dc.customer_id IS NULL
-                OR dp.product_id IS NULL;"""
-
-integrity_issues = connection.execute(query).fetchall()
-
-if integrity_issues:
-    logging.error(f"Referential integrity validation: FAILED "
-                  f"{len(integrity_issues)} unmatched records found.")
-    raise ValueError("Referential integrity validation failed.")
-else:
-    logging.info("Referential integrity validation: PASSED")
-
-connection.close()
 
 
 logging.info("========== PIPELINE SUMMARY ==========")
+logging.info(f"Original orders extracted: {original_count}")
+logging.info(f"Exact duplicates removed: {len(duplicate_orders)}")
 logging.info(f"Orders processed: {total_orders}")
 logging.info(f"Valid orders: {valid_order_count}")
 logging.info(f"Rejected orders: {invalid_order_count}")
