@@ -1,13 +1,11 @@
-import pandas as pd
 import sqlite3
 from pathlib import Path
 import logging
 import time
-from sqlalchemy import create_engine, text, event, select, inspect
+from sqlalchemy import create_engine, event
 from extraction.extraction_functions import extract_data
-from transformation.transform_data import validate_fact_references
+from loading.load_data import load_data
 from validation.validation_functions import (
-    validate_record_count, 
     validate_data_set, 
     validate_orders, 
     remove_exact_duplicates
@@ -146,133 +144,16 @@ logging.info(
 )
 
 # Load data and Build Star Schema
-try:
-    # Load cleaned data into SQLite
-    with engine.begin() as connection:
-
-        valid_orders.to_sql(
-            "orders",
-            connection,
-            if_exists="replace",
-            index=False
-        )
-
-        invalid_orders.to_sql(
-            "rejected_orders",
-            connection,
-            if_exists="replace",
-            index=False
-        )
-
-        valid_customers.to_sql(
-            "customers",
-            connection,
-            if_exists="replace",
-            index=False
-        )
-
-        invalid_customers.to_sql(
-            "rejected_customers",
-            connection,
-            if_exists="replace",
-            index=False
-        )
-
-        valid_products.to_sql(
-            "products",
-            connection,
-            if_exists="replace",
-            index=False
-        )
-
-        invalid_products.to_sql(
-            "rejected_products",
-            connection,
-            if_exists="replace",
-            index=False
-        )
-
-
-
-        # Building Star Schema
-        # Create dimensional tables
-        connection.execute(text("DROP TABLE IF EXISTS dim_customers"))
-        connection.execute(text("DROP TABLE IF EXISTS dim_products"))
-
-        connection.execute(text("""
-        CREATE TABLE dim_customers (
-            customer_id TEXT PRIMARY KEY,
-            name TEXT,
-            city TEXT,
-            email TEXT
-        );
-        """))
-
-        connection.execute(text("""
-        INSERT INTO dim_customers
-        SELECT customer_id, name, city, email
-        FROM customers;
-        """))
-
-        connection.execute(text("""
-        CREATE TABLE dim_products (
-            product_id TEXT PRIMARY KEY,
-            product TEXT,
-            category TEXT);
-        """))
-
-        connection.execute(text("""
-        INSERT INTO dim_products
-        SELECT product_id, product, category
-        FROM products;
-        """))
-
-        # Create fact table
-        connection.execute(text("DROP TABLE IF EXISTS fact_orders"))
-
-        connection.execute(text("""
-        CREATE TABLE fact_orders (
-            order_id TEXT PRIMARY KEY,
-            customer_id TEXT,
-            product_id TEXT,
-            quantity INTEGER,
-            revenue REAL,
-            payment_status TEXT
-        );
-        """))
-        
-        # Referential integrity validation for fact table
-        validate_fact_references(connection)
-
-        connection.execute(text("""
-        INSERT INTO fact_orders
-        SELECT 
-            o.order_id, 
-            c.customer_id, 
-            p.product_id, 
-            o.quantity, 
-            o.price * o.quantity AS revenue, 
-            o.payment_status
-        FROM orders AS o
-        JOIN customers AS c
-            ON o.customer_id = c.customer_id
-        JOIN products AS p
-            ON o.product = p.product
-        """))
-
-        # Validity check for data integrity
-        validate_record_count(connection, "orders", valid_order_count)
-        validate_record_count(connection,"rejected_orders", invalid_order_count)
-        validate_record_count(connection,"customers", valid_customer_count)
-        validate_record_count(connection,"rejected_customers", invalid_customer_count)
-        validate_record_count(connection,"products", valid_product_count)
-        validate_record_count(connection,"rejected_products", invalid_product_count)
-        validate_record_count(connection,"dim_customers", valid_customer_count)
-        validate_record_count(connection,"dim_products", valid_product_count)
-        validate_record_count(connection,"fact_orders", valid_order_count)
-except Exception:
-    logging.exception("Database loading failed")
-    raise
+with engine.begin() as connection:
+    load_data(
+        connection,
+        valid_orders,
+        invalid_orders,
+        valid_customers,
+        invalid_customers,
+        valid_products,
+        invalid_products
+    )
 
 logging.info("Data successfully loaded and star schema created in warehouse.db")
 
