@@ -113,6 +113,7 @@ logging.info(f"Data quality threshold passed: "
              f"{invalid_percentage:.2f}% invalid "
              f"(maximum allowed: {MAX_INVALID_PERCENTAGE:.2f}%)")
 
+# Inspect Customer data quality
 
 logging.debug(f"Duplicate customer IDs: {customers_df['customer_id'].duplicated().sum()}")
 
