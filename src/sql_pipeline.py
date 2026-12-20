@@ -4,8 +4,9 @@ from pathlib import Path
 import logging
 import time
 from sqlalchemy import create_engine, text, event, select, inspect
-from extraction_functions import extract_data
-from validation_functions import (
+from extraction.extraction_functions import extract_data
+from transformation.transform_data import validate_fact_references
+from validation.validation_functions import (
     validate_record_count, 
     validate_data_set, 
     validate_orders, 
@@ -241,28 +242,7 @@ try:
         """))
         
         # Referential integrity validation for fact table
-        missing_records = pd.read_sql_query("""
-        SELECT 
-            o.order_id, 
-            c.customer_id, 
-            p.product_id, 
-            o.quantity, 
-            o.price * o.quantity AS revenue, 
-            o.payment_status
-        FROM orders AS o
-        LEFT JOIN customers AS c
-            ON o.customer_id = c.customer_id
-        LEFT JOIN products AS p
-            ON o.product = p.product
-        WHERE c.customer_id IS NULL
-            OR p.product_id IS NULL;
-        """, connection)
-
-        if not missing_records.empty:
-            raise ValueError(
-                f"Fact table validation failed: "
-                f"{len(missing_records)} orders have missing references"
-            )
+        validate_fact_references(connection)
 
         connection.execute(text("""
         INSERT INTO fact_orders
