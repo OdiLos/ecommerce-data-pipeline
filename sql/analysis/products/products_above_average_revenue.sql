@@ -1,6 +1,9 @@
 -- Business question: 
 -- Which products generate more revenue than the average product revenue?
 
+-- SQL Concepts:
+-- CTE, aggregation, scalar subquery
+
 WITH product_revenue AS (
     SELECT p.product_id, p.product, SUM(o.revenue) AS total_product_revenue
     FROM fact_orders o 

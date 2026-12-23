@@ -1,6 +1,9 @@
 -- Business question: 
 -- Which customers contribute the largest share of total business revenue?
 
+-- SQL Concepts:
+-- CTEs, aggregation, CROSS JOIN, calculated percentage
+
 WITH customer_revenue AS (
     SELECT c.customer_id, c.name, SUM(o.revenue) AS total_customer_revenue
     FROM fact_orders o 

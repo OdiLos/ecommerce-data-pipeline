@@ -1,6 +1,9 @@
 -- Business question: 
 -- What percentage of each city's total revenue comes from each product category?
 
+-- SQL Concepts:
+-- CTEs, multiple JOINs, aggregation, calculated percentage
+
 WITH total_revenue_by_city AS (
     SELECT c.city, SUM(o.revenue) AS total_city_revenue
     FROM fact_orders o

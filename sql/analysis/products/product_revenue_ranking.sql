@@ -1,6 +1,9 @@
 -- Business question: 
 -- How do products rank against each other based on total revenue?
 
+-- SQL Concepts:
+-- Window functions, RANK
+
 WITH product_revenue AS (
     SELECT p.product_id, p.product, p.category, SUM(o.revenue) AS total_product_revenue
     FROM fact_orders o 

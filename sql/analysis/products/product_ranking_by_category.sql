@@ -1,5 +1,8 @@
 -- Business question: 
--- How would product rankings differ if tied products did not cause ranking positions to be skipped?
+-- Which products generate the highest revenue within their respective categories?
+
+-- SQL Concepts:
+-- Window functions, PARTITION BY, DENSE_RANK
 
 WITH product_revenue AS (
     SELECT p.product_id, p.product, p.category, SUM(o.revenue) AS total_product_revenue
@@ -12,6 +15,8 @@ SELECT
     product AS Product, 
     category AS Category, 
     total_product_revenue AS Total_Revenue, 
-    DENSE_RANK() OVER (ORDER BY total_product_revenue DESC) AS Rank
+    DENSE_RANK() OVER (
+        PARTITION BY category
+        ORDER BY total_product_revenue DESC) AS Rank
 FROM product_revenue
-ORDER BY Rank ASC;
+ORDER BY category, Rank ASC;

@@ -1,6 +1,9 @@
 -- Business question: 
 -- Which customers have spent more than the average customer?
 
+-- SQL Concepts:
+-- CTE, aggregation, scalar subquery, comparison
+
 WITH customer_revenue AS (
     SELECT c.customer_id, c.name, c.city, SUM(o.revenue) AS total_customer_revenue
     FROM fact_orders o 

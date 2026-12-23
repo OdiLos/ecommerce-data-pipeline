@@ -2,6 +2,9 @@
 -- Which products generate more revenue than 
 -- the average product revenue within their own category?
 
+-- SQL Concepts:
+-- Multiple CTEs, aggregation, JOIN, comparison
+
 WITH product_revenue AS (
     SELECT p.product_id, p.product, p.category, SUM(o.revenue) AS total_revenue
     FROM fact_orders o 
